@@ -24,6 +24,12 @@ def prepare(cfg: Config) -> None:
     log.info("train rows: %d (dropped %d duplicate ids, %d without image)",
              len(train), n0 - len(train), int((~train["has_image"]).sum()))
 
+    # Guard against schema drift: a model input must exist in the test file too.
+    not_in_test = [c for c in schema.NUMERIC_RAW + schema.CATEGORICAL_RAW if c in train and c not in test]
+    if not_in_test:
+        log.warning("dropping inputs absent from test metadata: %s", not_in_test)
+        train = train.drop(columns=not_in_test)
+
     keep_train_only = [c for c in ("iddx_1", "iddx_3", "lesion_id") if c in train]  # reporting only
     labels = train[[schema.ID, schema.TARGET, *keep_train_only, "has_image"]]
     train_x = clean_metadata(train.drop(columns=[c for c in schema.TRAIN_ONLY if c in train] + ["has_image"]))
