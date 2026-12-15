@@ -96,6 +96,7 @@ evaluation:
   min_tpr: 0.80              # competition metric: pAUC above 80% TPR (max 0.2)
   bootstrap: 1000
   top_k: 15                  # per-patient top-15 retrieval sensitivity
+  screening_recall: 0.90     # recall target of the 'screening' operating point
 
 xai:
   n_shap: 4000               # rows explained with TreeSHAP

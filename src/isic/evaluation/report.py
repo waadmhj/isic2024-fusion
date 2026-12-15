@@ -13,6 +13,7 @@ from sklearn.metrics import precision_recall_curve, roc_curve  # noqa: E402
 from isic.config import Config, Paths  # noqa: E402
 from isic.data import schema  # noqa: E402
 from isic.evaluation.metrics import all_metrics, bootstrap_ci, pauc_above_tpr  # noqa: E402
+from isic.evaluation.thresholds import threshold_curves, threshold_table  # noqa: E402
 from isic.utils import log, read_table  # noqa: E402
 
 DESCRIPTIONS = {
@@ -80,10 +81,48 @@ def evaluate(cfg: Config, n_boot: int | None = None) -> pd.DataFrame:
         oc = o[o[schema.ID].isin(common)][[schema.ID, schema.TARGET, "pred"]].rename(columns={"pred": name})
         frame = oc if frame is None else frame.merge(oc[[schema.ID, name]], on=schema.ID)
     _plot_curves(frame, list(lb["model"]), paths, cfg.evaluation.min_tpr)
+    frame = frame.merge(first[[schema.ID, "fold"]], on=schema.ID)
+    _thresholds(cfg, frame, list(lb["model"]), paths)
     _subgroups(cfg, frame, [m for m in ("fusion", "gbdt", "image", lb["model"][0]) if m in frame], paths)
     if "fusion" in oofs and "gate_img" in oofs["fusion"]:
         _modality_use(oofs["fusion"], paths)
     return lb
+
+
+def _thresholds(cfg: Config, frame: pd.DataFrame, models: list[str], paths: Paths) -> None:
+    """Recall / precision / F1 / specificity / confusion matrix at two operating points."""
+    tab = threshold_table(frame, models, cfg)
+    tab.to_csv(paths.reports / "threshold_metrics.csv", index=False)
+    target = cfg.evaluation.get("screening_recall", 0.90)
+    show = tab[["model", "rule", "recall", "precision", "f1", "specificity", "flagged_pct",
+                "TP", "FP", "FN", "TN", "threshold (pooled)"]]
+    with open(paths.reports / "leaderboard.md", "a", encoding="utf-8") as f:
+        f.write("\n## Threshold metrics (recall, precision, F1, confusion matrix)\n\n"
+                f"* `best_f1`: threshold maximising F1. `screening`: highest threshold keeping recall "
+                f">= {target:.0%}.\n"
+                "* Cross-validated: each fold's threshold is chosen on the other folds, so these are "
+                "out-of-sample numbers. `threshold (pooled)` is the value to deploy with.\n"
+                "* With ~0.1% prevalence, F1 is low even for strong models; read it with pAUC.\n\n"
+                + md_table(show) + "\n")
+    for rule in ("best_f1", "screening"):
+        t = tab[tab.rule == rule].set_index("model")
+        log.info("%s operating point:\n%s", rule,
+                 t[["recall", "precision", "f1", "specificity", "TP", "FP", "FN"]].round(4).to_string())
+
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.2))
+    y = frame[schema.TARGET].to_numpy()
+    for m in models[:6]:
+        c = threshold_curves(y, frame[m].to_numpy())
+        for ax, col in zip(axes, ("recall", "precision", "f1")):
+            ax.plot(c["flagged_pct"], c[col], lw=1.3, label=m)
+    for ax, col in zip(axes, ("Recall", "Precision", "F1")):
+        ax.set_xscale("log")
+        ax.set(xlabel="% of lesions flagged as suspicious (log)", ylabel=col, title=f"{col} vs. alert rate")
+    axes[0].axhline(target, ls="--", c="grey", lw=0.8)
+    axes[2].legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(paths.figures / "threshold_curves.png")
+    plt.close(fig)
 
 
 def _plot_curves(frame: pd.DataFrame, models: list[str], paths: Paths, min_tpr: float) -> None:
