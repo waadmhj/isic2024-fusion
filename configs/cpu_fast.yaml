@@ -1,0 +1,28 @@
+# Laptop / CPU profile: same pipeline, smaller images, fewer epochs and a sub-sampled
+# validation set for the neural models (negatives are sampled uniformly, so pAUC stays
+# an unbiased estimate; its variance grows). Expect roughly 2-4 h end to end on 16 cores.
+inherits: default.yaml
+
+device: auto
+
+tabular:
+  models: [lgbm, xgb]
+  seeds: [0, 1]
+
+image:
+  img_size: 112
+  epochs: 6
+  batch_size: 64
+  neg_ratio_train: 15
+  neg_ratio_monitor: 30
+  neg_ratio_val: 100        # ~40k held-out images in total instead of 400k
+  patience: 2
+  num_workers: 0
+  tta: false
+
+xai:
+  n_shap: 2000
+  n_global_ig: 200
+
+evaluation:
+  bootstrap: 200

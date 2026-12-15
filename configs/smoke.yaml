@@ -1,0 +1,39 @@
+# Minutes-long run on the synthetic dataset (python -m isic synthetic). Used by the tests
+# to check that every stage of the pipeline runs end to end; the scores mean nothing.
+inherits: default.yaml
+
+n_folds: 3
+
+paths:
+  raw: data/synthetic/raw
+  processed: data/synthetic/processed
+  outputs: outputs/smoke
+
+tabular:
+  models: [lgbm, xgb, cat]
+  neg_ratio: 20
+  seeds: [0]
+  lgbm: {n_estimators: 60, min_child_samples: 5}
+  xgb: {n_estimators: 60}
+  cat: {iterations: 60}
+
+image:
+  backbone: resnet18
+  pretrained: false
+  img_size: 64
+  epochs: 2
+  batch_size: 32
+  neg_ratio_train: 5
+  neg_ratio_monitor: 10
+  neg_ratio_val: null
+  num_workers: 0
+  patience: 5
+
+evaluation:
+  bootstrap: 50
+
+xai:
+  n_shap: 300
+  n_cases: 2
+  ig_steps: 32
+  n_global_ig: 40

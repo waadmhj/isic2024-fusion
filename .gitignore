@@ -1,0 +1,25 @@
+# environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# data and artefacts (large / licensed: never commit)
+data/
+outputs/
+*.hdf5
+*.h5
+*.zip
+*.pt
+*.pth
+
+# credentials
+kaggle.json
+.env
+
+# editors
+.vscode/
+.idea/
+.ipynb_checkpoints/

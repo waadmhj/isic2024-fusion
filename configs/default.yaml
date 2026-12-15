@@ -1,0 +1,107 @@
+# Full-quality configuration. Intended for a CUDA GPU (Kaggle / Colab / workstation).
+# Every key can be overridden from the CLI:  python -m isic train-fusion --set image.epochs=3
+# Relative paths are resolved against paths.base (default: the repository root).
+
+seed: 42
+n_folds: 5
+device: auto            # auto | cuda | xpu | mps | cpu
+
+paths:
+  base: null            # null -> repository root
+  raw: data/raw         # Kaggle files (on Kaggle: /kaggle/input/isic-2024-challenge)
+  processed: data/processed
+  outputs: outputs
+
+data:
+  competition: isic-2024-challenge
+  train_meta: train-metadata.csv
+  test_meta: test-metadata.csv
+  train_hdf5: train-image.hdf5
+  test_hdf5: test-image.hdf5
+  sample_submission: sample_submission.csv
+
+# ---------------------------------------------------------------- tabular (GBDT)
+tabular:
+  models: [lgbm, xgb, cat]   # each model gets its own OOF file; "gbdt" = their mean rank
+  neg_ratio: 100             # negatives kept per positive, resampled for every seed
+  seeds: [0, 1, 2]           # bagging seeds per fold
+  lgbm:
+    objective: binary
+    learning_rate: 0.03
+    n_estimators: 300
+    num_leaves: 63
+    max_depth: 7
+    min_child_samples: 40
+    subsample: 0.8
+    subsample_freq: 1
+    colsample_bytree: 0.4
+    reg_alpha: 0.1
+    reg_lambda: 1.0
+    verbosity: -1
+  xgb:
+    learning_rate: 0.05
+    n_estimators: 250
+    max_depth: 6
+    subsample: 0.8
+    colsample_bytree: 0.4
+    reg_lambda: 2.0
+    min_child_weight: 3
+    tree_method: hist
+  cat:
+    learning_rate: 0.06
+    iterations: 300
+    depth: 6
+    l2_leaf_reg: 5
+    verbose: 0
+
+# ---------------------------------------------------------------- images
+image:
+  backbone: efficientnet_b0
+  pretrained: true
+  img_size: 160
+  hair_removal: false        # DullRazor; costs ~2 ms/image
+  epochs: 10
+  batch_size: 64
+  lr: 3.0e-4                 # backbone LR; heads use lr * head_lr_mult
+  head_lr_mult: 10
+  weight_decay: 1.0e-2
+  warmup_epochs: 1
+  loss: bce                  # bce | focal
+  focal_gamma: 2.0
+  neg_ratio_train: 20        # negatives per positive in each epoch (fresh sample every epoch)
+  neg_ratio_monitor: 50      # validation subset used for early stopping each epoch
+  neg_ratio_val: null        # final OOF prediction: null = the full held-out fold
+  patience: 3
+  num_workers: 2
+  tta: true                  # flips at inference
+
+# ---------------------------------------------------------------- fusion network
+fusion:
+  type: gated                # gated | concat | film
+  embed_dim: 128
+  tab_hidden: 256
+  dropout: 0.3
+  modality_dropout: 0.15     # randomly blank one modality while training
+  aux_weight: 0.3            # weight of the image-only / tabular-only auxiliary heads
+  # image-side settings (backbone, epochs, lr, sampling ...) are taken from `image:`
+
+# ---------------------------------------------------------------- late fusion
+stack:
+  image_source: image        # OOF file whose prediction becomes the `img_pred` feature
+  model: lgbm
+  blend_members: [gbdt, fusion, stack_lgbm]
+
+# ---------------------------------------------------------------- evaluation / XAI
+evaluation:
+  min_tpr: 0.80              # competition metric: pAUC above 80% TPR (max 0.2)
+  bootstrap: 1000
+  top_k: 15                  # per-patient top-15 retrieval sensitivity
+
+xai:
+  n_shap: 4000               # rows explained with TreeSHAP
+  n_cases: 6                 # per category (TP / FN / FP) for case cards
+  ig_steps: 32
+  n_global_ig: 400
+
+submission:
+  model: blend               # which model's test predictions go to submission.csv
