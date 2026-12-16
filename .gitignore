@@ -7,8 +7,8 @@ __pycache__/
 .pytest_cache/
 
 # data and artefacts (large / licensed: never commit)
-data/
-outputs/
+/data/
+/outputs/
 *.hdf5
 *.h5
 *.zip
